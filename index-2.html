@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Merry Christmas!</title>
+<script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-face-aframe.prod.js"></script>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-family:"Hiragino Maru Gothic ProN","Rounded Mplus 1c",sans-serif}
+  #start{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 30%,#1f4e79,#0b1d33);color:#fff;text-align:center;padding:24px;box-sizing:border-box}
+  #start h1{font-size:2rem;margin:.2em 0;color:#ffd966;text-shadow:0 0 12px #ffb300}
+  #start p{opacity:.9;line-height:1.7}
+  #start button{margin-top:24px;font-size:1.2rem;padding:14px 36px;border:none;border-radius:40px;
+    background:#c62828;color:#fff;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+  .gift{font-size:4rem;animation:bob 1.6s ease-in-out infinite}
+  @keyframes bob{50%{transform:translateY(-10px) rotate(-5deg)}}
+  #msg{position:fixed;left:0;right:0;bottom:6%;z-index:10;text-align:center;color:#fff;pointer-events:none;
+    font-size:1.5rem;font-weight:bold;text-shadow:0 0 8px #000,0 0 16px #c62828;opacity:0;transition:opacity 1.5s;padding:0 16px}
+  #msg.show{opacity:1}
+  #msg small{display:block;font-size:1rem;font-weight:normal;margin-top:6px}
+  .flake{position:fixed;top:-5vh;z-index:9;color:#fff;pointer-events:none;user-select:none;
+    animation-name:fall;animation-timing-function:linear;animation-iteration-count:infinite}
+  @keyframes fall{to{transform:translate(var(--dx),110vh) rotate(360deg)}}
+  #hint{position:fixed;top:16px;left:0;right:0;z-index:10;text-align:center;color:#fff;font-size:.95rem;
+    text-shadow:0 0 6px #000;pointer-events:none}
+</style>
+</head>
+<body>
+
+<div id="start">
+  <div class="gift">🎁</div>
+  <h1 id="title"></h1>
+  <p id="sub"></p>
+  <button id="go">プレゼントを開ける</button>
+</div>
+
+<div id="hint" hidden>カメラに顔を映してね 📸<br><small>スクショで写真に残せるよ</small></div>
+<div id="msg"></div>
+<div id="snow"></div>
+
+<script>
+// ===== ここを書き換えてカスタマイズ =====
+const CONFIG = {
+  friendName: "○○ちゃん",
+  title: "Merry Christmas!",
+  message: "いつもありがとう！",
+  from: "Yukaより"
+};
+// =======================================
+document.getElementById('title').textContent = CONFIG.title;
+document.getElementById('sub').innerHTML = CONFIG.friendName + "へ<br>カメラを使ったプレゼントです";
+document.getElementById('msg').innerHTML =
+  CONFIG.title + "<small>" + CONFIG.message + "<br>" + CONFIG.from + "</small>";
+
+
+// ふんわりしたチークの模様をcanvasで作る
+function blushTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=128;
+  const g=c.getContext('2d'), r=g.createRadialGradient(64,64,0,64,64,64);
+  r.addColorStop(0,'rgba(255,105,150,0.75)');
+  r.addColorStop(0.6,'rgba(255,130,170,0.35)');
+  r.addColorStop(1,'rgba(255,150,180,0)');
+  g.fillStyle=r; g.fillRect(0,0,128,128);
+  return c.toDataURL();
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  const src=blushTexture();
+  document.querySelectorAll('.blush').forEach(el=>el.setAttribute('material',
+    {src, transparent:true, shader:'flat', depthWrite:false, side:'double'}));
+});
+
+function makeSnow(n){
+  const box = document.getElementById('snow');
+  for(let i=0;i<n;i++){
+    const f = document.createElement('div');
+    f.className='flake'; f.textContent = Math.random()<.7 ? '❄' : '•';
+    f.style.left = Math.random()*100+'vw';
+    f.style.fontSize = (8+Math.random()*18)+'px';
+    f.style.opacity = .5+Math.random()*.5;
+    f.style.setProperty('--dx', (Math.random()*80-40)+'px');
+    f.style.animationDuration = (5+Math.random()*7)+'s';
+    f.style.animationDelay = (-Math.random()*12)+'s';
+    box.appendChild(f);
+  }
+}
+
+document.getElementById('go').addEventListener('click', async () => {
+  document.getElementById('start').remove();
+  document.getElementById('hint').hidden = false;
+  makeSnow(45);
+  const scene = document.querySelector('a-scene');
+  const ar = scene.systems['mindar-face-system'];
+  await ar.start();
+  const target = document.getElementById('face');
+  target.addEventListener('targetFound', () => {
+    document.getElementById('hint').hidden = true;
+    document.getElementById('msg').classList.add('show');
+  });
+  target.addEventListener('targetLost', () => {
+    document.getElementById('hint').hidden = false;
+  });
+});
+</script>
+
+<a-scene mindar-face="autoStart: false; uiLoading: no; uiError: yes; uiScanning: no"
+         embedded color-space="sRGB"
+         vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+  <a-camera active="false" position="0 0 0"></a-camera>
+  <a-light type="ambient" intensity="0.8"></a-light>
+  <a-light type="directional" position="0 1 1" intensity="0.8"></a-light>
+
+  <!-- 顔の形で後ろ側の帽子のふちを隠す -->
+  <a-entity mindar-face-default-face-occluder></a-entity>
+
+  <!-- おでこ(anchor 10)にサンタ帽 -->
+  <a-entity id="face" mindar-face-target="anchorIndex: 10">
+    <a-entity position="0 0.22 -0.3" rotation="-12 0 0">
+      <a-torus radius="0.42" radius-tubular="0.08" rotation="90 0 0" color="#ffffff"
+               material="roughness: 1"></a-torus>
+      <a-cone position="0 0.38 0" height="0.75" radius-bottom="0.42" radius-top="0.05"
+              color="#d32f2f" material="roughness: 0.9"></a-cone>
+      <a-entity position="0 0.72 0" rotation="0 0 -35">
+        <a-cone position="0.12 0.08 0" height="0.3" radius-bottom="0.07" radius-top="0.02"
+                rotation="0 0 -40" color="#d32f2f"></a-cone>
+        <a-sphere position="0.26 0.18 0" radius="0.09" color="#ffffff"
+                  animation="property: scale; to: 1.15 1.15 1.15; dir: alternate; loop: true; dur: 800; easing: easeInOutSine"></a-sphere>
+      </a-entity>
+    </a-entity>
+  </a-entity>
+
+  <!-- 鼻先(anchor 1)に赤い丸いお鼻 -->
+  <a-entity mindar-face-target="anchorIndex: 1">
+    <a-sphere position="0 0 0.04" radius="0.085" color="#e53935"
+              material="roughness: 0.35; metalness: 0.05"></a-sphere>
+    <a-sphere position="-0.03 0.035 0.11" radius="0.018" color="#ffffff"
+              material="shader: flat; opacity: 0.8; transparent: true"></a-sphere>
+  </a-entity>
+
+  <!-- ほっぺ(anchor 50 / 280)にふんわりチーク -->
+  <a-entity mindar-face-target="anchorIndex: 50">
+    <a-plane class="blush" position="0 0 0.02" rotation="0 -25 0" width="0.32" height="0.22"></a-plane>
+  </a-entity>
+  <a-entity mindar-face-target="anchorIndex: 280">
+    <a-plane class="blush" position="0 0 0.02" rotation="0 25 0" width="0.32" height="0.22"></a-plane>
+  </a-entity>
+</a-scene>
+</body>
+</html>
