@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Merry Christmas!</title>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#04040b;font-family:-apple-system,"Helvetica Neue","Hiragino Sans",sans-serif;color:#fff}
+  #stage{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 60%,#0d0f24 0%,#04040b 70%);touch-action:none;cursor:grab}
+  #stage:active{cursor:grabbing}
+  #stage canvas{display:block;width:100%;height:100%}
+  .pill{position:fixed;left:50%;transform:translateX(-50%);z-index:5;font-size:13px;padding:6px 14px;border-radius:14px;
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);white-space:nowrap;pointer-events:none;transition:opacity .5s}
+  #hint{top:24px}
+  #title{bottom:28px;font-size:15px;letter-spacing:.05em;background:none;border:none;color:#ffe9a8;text-shadow:0 0 10px #ffb300}
+  #qrWrap{position:fixed;z-index:4;opacity:0;pointer-events:none;transition:opacity .8s;cursor:pointer}
+  #qrWrap.show{opacity:1}
+  #qr{width:100%;height:100%;display:block;image-rendering:pixelated}
+  #plain{position:fixed;right:16px;bottom:16px;z-index:6;font-size:11px;padding:5px 10px;border-radius:12px;border:1px solid rgba(255,255,255,.25);
+    background:rgba(0,0,0,.4);color:#ddd;opacity:0;pointer-events:none;transition:opacity .5s}
+  #plain.show{opacity:1;pointer-events:auto}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="hint" class="pill">drag to look around ✨ look from the top!</div>
+<div id="title" class="pill"></div>
+<div id="qrWrap"><canvas id="qr"></canvas></div>
+<button id="plain">QRが読めない時はこちら</button>
+
+<script>
+// ===== ここを書き換えてカスタマイズ =====
+const CONFIG = { friendName: "Kirara", title: "Merry Christmas" };
+// ========================================
+// 顔フィルターのページ（filter.html）へのQR。URLを変える時は作り直しが必要
+const QR = ["111111100000011101011111001111111","100000100011101101000111101000001","101110100110001101000000001011101","101110100110001100110011001011101","101110100011101110100011001011101","100000101000111101011100101000001","111111101010101010101010101111111","000000000101101101011100100000000","100101101011011010101101010100000","010101000010001010000110111100011","001000110000110000011100010110101","111010011110011010001100011011001","010001100110001101001100111111011","100011000100100000111111101011011","001000110001001011001111011101010","010100001100100101101101101011010","100001111110001101000111101010010","111110010000010000101001100101000","011110100010110000000000010000111","111001011101001011000110010100000","101100111001010010000100110000001","011101001011101011000100011100111","110010110100100001110000010110001","011101000001010010110111001011010","100100110110000111010100111110010","000000001010010001110011100011001","111111100101000001001000101011110","100000101110001111110100100010010","101110100010110001011110111111001","101110101100001000101101001010100","101110100111110010101001110011101","100000100001110011001110100000000","111111101010010010010100110011010"];
+
+const $ = id => document.getElementById(id);
+$('title').textContent = CONFIG.title + ", " + CONFIG.friendName + " ♡";
+const N = QR.length, isDark = (r,c) => QR[r][c] === '1';
+const isFinder = (r,c) => (r<7&&c<7) || (r<7&&c>=N-7) || (r>=N-7&&c<7);
+// 毎回同じ模様になる乱数
+function rand(i){ const x = Math.sin(i*12.9898)*43758.5453; return x - Math.floor(x); }
+const PINK = '#ff6fae', GREEN = '#7ddc7a';
+function moduleColor(r,c){
+  if (isFinder(r,c)) return PINK;
+  const k = rand(r*N+c);
+  return k < 0.07 ? PINK : k < 0.11 ? '#ffffff' : k < 0.14 ? '#ff9ac8' : GREEN;
+}
+
+// ---- くっきりしたQR（スキャン用） ----
+let plainMode = false;
+function drawQR(){
+  const q = $('qr'), cell = 12, pad = 4, size = (N + pad*2) * cell;
+  q.width = q.height = size;
+  const g = q.getContext('2d');
+  g.fillStyle = plainMode ? '#ffffff' : '#04040b'; g.fillRect(0,0,size,size);
+  for (let r=0;r<N;r++) for (let c=0;c<N;c++) if (isDark(r,c)) {
+    g.fillStyle = plainMode ? (isFinder(r,c) ? '#c2185b' : '#1b5e20') : moduleColor(r,c);
+    g.fillRect((c+pad)*cell, (r+pad)*cell, cell, cell);
+  }
+}
+drawQR();
+$('plain').onclick = e => { e.stopPropagation(); plainMode = !plainMode; drawQR();
+  $('plain').textContent = plainMode ? 'キラキラ版に戻す' : 'QRが読めない時はこちら'; };
+
+(function(){
+  const T = window.THREE;
+  const stage = $('stage'), hint = $('hint');
+  let renderer;
+  try { renderer = new T.WebGLRenderer({antialias: true, alpha: true}); }
+  catch(e) { // 3Dが使えない時はQRだけ出す
+    hint.textContent = 'scan with your phone 📱';
+    Object.assign($('qrWrap').style, {left:'50%', top:'50%', width:'60vmin', height:'60vmin', transform:'translate(-50%,-50%)'});
+    $('qrWrap').classList.add('show'); $('plain').classList.add('show'); return;
+  }
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  stage.appendChild(renderer.domElement);
+  const scene = new T.Scene();
+  const cam = new T.PerspectiveCamera(50, 1, 0.1, 100);
+
+  // 光る記号の模様
+  const GLYPHS = ['#','%','@','*','+','o','.','✦','■'], NG = GLYPHS.length;
+  const atlas = document.createElement('canvas'); atlas.width = 64*NG; atlas.height = 64;
+  const g = atlas.getContext('2d');
+  g.font = 'bold 50px Menlo, Courier, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#fff'; g.shadowColor = '#fff'; g.shadowBlur = 8;
+  GLYPHS.forEach((ch,i) => ch === '■' ? g.fillRect(i*64+10, 10, 44, 44) : g.fillText(ch, i*64+32, 34));
+  const tex = new T.CanvasTexture(atlas);
+
+  const H = 6, R = 2.6, CENTER_Y = H*0.45, starY = H*0.9 + 0.45;
+  const QSIZE = 5.6, cell = QSIZE / N;
+  const darkList = [];
+  for (let r=0;r<N;r++) for (let c=0;c<N;c++) if (isDark(r,c)) darkList.push([r,c]);
+
+  const P=[], C=[], G=[], S=[], PH=[], F=[], TG=[], TC=[], HT=[];
+  const col = h => new T.Color(h);
+  let n = 0;
+  function add(x,y,z, color, glyph, size, fall, morphs){
+    P.push(x,y,z); C.push(color.r,color.g,color.b); G.push(glyph); S.push(size); PH.push(Math.random()); F.push(fall||0);
+    if (morphs) {
+      // QRの黒いマスのどれかへ移動する（真上から見て正しい向きになるよう x=列, z=行）
+      const [r,c] = darkList[n++ % darkList.length];
+      const jx = (Math.random()-0.5)*cell*0.55, jz = (Math.random()-0.5)*cell*0.55;
+      TG.push((c - (N-1)/2)*cell + jx, CENTER_Y + (Math.random()-0.5)*0.05, (r - (N-1)/2)*cell + jz);
+      const mc = col(moduleColor(r,c)); TC.push(mc.r, mc.g, mc.b); HT.push(1);
+    } else { TG.push(x,y,z); TC.push(color.r,color.g,color.b); HT.push(0); }
+  }
+  const greens = ['#4caf50','#66bb6a','#81c784','#9ccc65','#43a047','#7cb342'].map(col);
+  const orn = ['#ff5252','#ffd740','#40c4ff','#ff80ab','#b388ff','#ffffff'].map(col);
+  for (let i=0;i<6500;i++){                       // 木の本体（段々の円すい）
+    const h = 1 - Math.sqrt(Math.random());
+    const tier = (h*5) % 1;
+    const rMax = R*(1-h)*(0.62+0.38*tier) + 0.05;
+    const r = rMax*(0.75+0.25*Math.sqrt(Math.random()));
+    const a = Math.random()*Math.PI*2, isOrn = Math.random() < 0.09;
+    add(Math.cos(a)*r, h*H*0.9, Math.sin(a)*r, isOrn ? orn[i%orn.length] : greens[i%greens.length],
+        isOrn ? 2+(i%2)*3 : i%5, isOrn ? 1.4 : 1.0, 0, true);
+  }
+  for (let i=0;i<700;i++){                        // 金色のらせん
+    const t = i/700, h = t*0.85, a = t*Math.PI*2*6, r = R*(1-h)*0.95 + 0.08;
+    add(Math.cos(a)*r, h*H*0.9, Math.sin(a)*r, col(i%3 ? '#ffe082' : '#fff8e1'), 6, 0.9, 0, true);
+  }
+  for (let i=0;i<800;i++){                        // てっぺんの星（十字に2枚）
+    const a = Math.random()*Math.PI*2, k = Math.random();
+    const r = (0.25 + 0.3*Math.pow(Math.abs(Math.cos(a*2.5)), 6))*Math.sqrt(k);
+    const x = Math.cos(a)*r, y = Math.sin(a)*r, d = (Math.random()-0.5)*0.12, cc = col(k<0.3 ? '#ffffff' : '#ffd54f');
+    if (i%2) add(x, starY+y, d, cc, [7,3,0][i%3], 1.3, 0, true); else add(d, starY+y, x, cc, [7,3,0][i%3], 1.3, 0, true);
+  }
+  for (let i=0;i<900;i++){                        // 足元の粒
+    const a = Math.random()*Math.PI*2, r = R*0.9 + Math.random()*R*1.1;
+    add(Math.cos(a)*r, -0.05, Math.sin(a)*r, col('#9fa8da'), 6, 0.6);
+  }
+  for (let i=0;i<500;i++){                        // 雪
+    add((Math.random()-0.5)*18, Math.random()*14, (Math.random()-0.5)*18, col('#ffffff'), i%4 ? 6 : 3, 0.7, 0.3+Math.random()*0.5);
+  }
+
+  const geo = new T.BufferGeometry();
+  const A = (name, arr, k) => geo.setAttribute(name, new T.Float32BufferAttribute(arr, k));
+  A('position',P,3); A('color',C,3); A('glyph',G,1); A('size',S,1); A('phase',PH,1); A('fall',F,1);
+  A('target',TG,3); A('tcolor',TC,3); A('hasTarget',HT,1);
+  const mat = new T.ShaderMaterial({
+    uniforms: {uTime:{value:0}, uAtlas:{value:tex}, uScale:{value:300}, uMorph:{value:0}, uNG:{value:NG}},
+    vertexShader: `
+      attribute vec3 color; attribute float glyph; attribute float size; attribute float phase; attribute float fall;
+      attribute vec3 target; attribute vec3 tcolor; attribute float hasTarget;
+      uniform float uTime, uScale, uMorph;
+      varying vec3 vColor; varying float vGlyph; varying float vAlpha;
+      void main(){
+        vec3 p = position;
+        if (fall > 0.0) { p.y = mod(p.y - uTime*fall, 14.0) - 2.0; p.x += sin(uTime*0.6 + phase*20.0)*0.3; }
+        float m = smoothstep(phase*0.35, phase*0.35 + 0.65, uMorph);   // 粒ごとに少しずつずれて動く
+        float tw = 0.55 + 0.45*sin(uTime*3.0 + phase*6.2832);
+        if (hasTarget > 0.5) {
+          vec3 mid = mix(p, target, m) + vec3(0.0, sin(m*3.1416)*1.2, 0.0);   // ふわっと弧を描いて移動
+          p = mid;
+          vColor = mix(color, tcolor, m);
+          vGlyph = m > 0.85 ? 8.0 : glyph;
+          vAlpha = mix(tw, 0.85 + 0.15*tw, m);
+        } else {
+          vColor = color; vGlyph = glyph; vAlpha = tw * (1.0 - uMorph);
+        }
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = size * mix(1.0, 0.75, m * hasTarget) * uScale / -mv.z;
+      }`,
+    fragmentShader: `
+      uniform sampler2D uAtlas; uniform float uNG;
+      varying vec3 vColor; varying float vGlyph; varying float vAlpha;
+      void main(){
+        vec2 uv = vec2((vGlyph + gl_PointCoord.x) / uNG, 1.0 - gl_PointCoord.y);
+        float a = texture2D(uAtlas, uv).a * vAlpha;
+        if (a < 0.02) discard;
+        gl_FragColor = vec4(vColor * a * 1.3, a);
+      }`,
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending
+  });
+  scene.add(new T.Points(geo, mat));
+
+  // ---- ドラッグで視点を動かす ----
+  const target = new T.Vector3(0, CENTER_Y, 0);
+  let az = 0.6, polar = 1.4, dist = 9.5, dragging = false, lx = 0, ly = 0, idle = 0;
+  let sx = 0, sy = 0;
+  stage.addEventListener('pointerdown', e => { if (mode === 'morph') return; dragging = true; lx = sx = e.clientX; ly = sy = e.clientY;
+    try { stage.setPointerCapture(e.pointerId); } catch(_){} });
+  stage.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    // QRの画面で指を少し動かしたら、すぐツリーに戻り始める
+    if (mode === 'qr' && Math.hypot(e.clientX - sx, e.clientY - sy) > 6) goBack();
+    if (mode === 'qr') return;
+    az -= (e.clientX - lx) * 0.008;
+    polar = Math.min(1.75, Math.max(0.03, polar - (e.clientY - ly) * 0.006));   // 下にドラッグ = 上から見る
+    lx = e.clientX; ly = e.clientY; idle = 0;
+  });
+  stage.addEventListener('pointerup', () => { if (mode === 'qr') goBack(); dragging = false; });   // タップでも戻れる
+  stage.addEventListener('pointercancel', () => dragging = false);
+  stage.addEventListener('wheel', e => { if (mode === 'tree') dist = Math.min(18, Math.max(6, dist + e.deltaY*0.01)); }, {passive: true});
+
+  function resize(){
+    const w = innerWidth, h = innerHeight;
+    renderer.setSize(w, h, false); cam.aspect = w/h; cam.fov = w < h ? 62 : 50; cam.updateProjectionMatrix();
+    mat.uniforms.uScale.value = h * renderer.getPixelRatio() * 0.11;
+    if (mode === 'qr') placeQR();
+  }
+
+  // 3DのQRと同じ場所・大きさに、くっきりしたQRを重ねる
+  function placeQR(){
+    const half = QSIZE/2 + cell*4;                          // 余白4マス分も含める
+    const a = new T.Vector3(-half, CENTER_Y, -half).project(cam), b = new T.Vector3(half, CENTER_Y, half).project(cam);
+    const x1 = (Math.min(a.x,b.x)+1)/2*innerWidth, x2 = (Math.max(a.x,b.x)+1)/2*innerWidth;
+    const y1 = (1-Math.max(a.y,b.y))/2*innerHeight, y2 = (1-Math.min(a.y,b.y))/2*innerHeight;
+    Object.assign($('qrWrap').style, {left:x1+'px', top:y1+'px', width:(x2-x1)+'px', height:(y2-y1)+'px'});
+  }
+
+  // ツリーに戻る
+  function goBack(){
+    if (mode !== 'qr') return;
+    mode = 'back'; $('qrWrap').classList.remove('show'); $('plain').classList.remove('show');
+    hint.textContent = 'drag to look around ✨ look from the top!';
+  }
+
+  let mode = 'tree', armed = true, topTime = 0, last = performance.now();
+  const QR_AZ = Math.PI/2, QR_POLAR = 0.0001, QR_DIST = 8.6;
+  addEventListener('resize', resize); resize();
+
+  function frame(now){
+    const dt = Math.min(0.05, (now - last)/1000); last = now;
+    mat.uniforms.uTime.value = now/1000;
+    const u = mat.uniforms.uMorph;
+    if (mode === 'tree') {
+      if (!dragging) { idle += dt; if (idle > 2) az += dt*0.25; }
+      if (polar > 0.6) armed = true;                // 一度横から見てから、また上から見た時だけQRへ
+      if (polar < 0.28 && armed) { topTime += dt; hint.textContent = 'hold it… ✨'; }
+      else { topTime = 0; hint.textContent = polar < 0.9 ? 'a little more… 👀' : 'drag to look around ✨ look from the top!'; }
+      if (topTime > 0.6) {
+        mode = 'morph'; dragging = false; armed = false;
+        // 向きを合わせる時に一番近い回り方をする
+        az = QR_AZ + ((az - QR_AZ) % (Math.PI*2) + Math.PI*3) % (Math.PI*2) - Math.PI;
+      }
+    } else if (mode === 'morph') {
+      u.value = Math.min(1, u.value + dt/2.2);
+      az += (QR_AZ - az) * 0.08; polar += (QR_POLAR - polar) * 0.08; dist += (QR_DIST - dist) * 0.06;
+      hint.textContent = '✨✨✨';
+      if (u.value >= 1 && Math.abs(az - QR_AZ) < 0.01) {
+        mode = 'qr'; az = QR_AZ; polar = QR_POLAR; dist = QR_DIST;
+      }
+    } else if (mode === 'qr') {
+      hint.textContent = 'scan with your phone 📱  (swipe to see the tree)';
+    } else if (mode === 'back') {
+      u.value = Math.max(0, u.value - dt/0.9);
+      polar += (1.25 - polar) * 0.06;
+      dist += (9.5 - dist) * 0.06;
+      if (u.value <= 0) { mode = 'tree'; idle = 3; topTime = 0; }
+    }
+    cam.position.set(
+      target.x + dist*Math.sin(polar)*Math.cos(az),
+      target.y + dist*Math.cos(polar),
+      target.z + dist*Math.sin(polar)*Math.sin(az));
+    cam.lookAt(target);
+    renderer.render(scene, cam);
+    if (mode === 'qr' && !$('qrWrap').classList.contains('show')) {
+      placeQR(); $('qrWrap').classList.add('show'); $('plain').classList.add('show');
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
